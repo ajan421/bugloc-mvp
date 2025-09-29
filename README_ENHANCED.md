@@ -1,49 +1,48 @@
-# Enhanced BugLoc Multi-Agent System
+# BugLoc MVP (Simplified Multi‑Signal Bug Localization)
 
-A comprehensive multi-agent framework for automated bug localization using advanced techniques including Spectrum-Based Fault Localization (SBFL), Abstract Syntax Tree (AST) analysis, static code analysis, and AI-powered pattern recognition.
+An explainable bug localization workflow that ranks suspicious lines by combining:
+- Test coverage of failing tests
+- Static analysis (Pylint per‑line weights)
+- Lightweight AST context (function/class entry boosts)
+- SBFL‑lite heuristic (coverage + lint)
+- Optional LLM scoring using a bug report
 
 ## 🚀 Features
 
-### Multi-Agent Architecture
-- **Test Reviewer Agent**: Comprehensive test execution and failure analysis
-- **Source Code Reviewer Agent**: Multi-tool static analysis (Pylint, Bandit, MyPy)
-- **SBFL Agent**: Spectrum-Based Fault Localization with multiple algorithms
-- **AST Analysis Agent**: Abstract syntax tree analysis and complexity metrics
-- **Coverage Analysis Agent**: Detailed coverage analysis (line, branch, function)
-- **Knowledge Graph Agent**: Historical bug pattern recognition
-- **Ranking Agent**: Advanced scoring and ranking algorithms
+### Core Workflow (Single Graph)
+- Test Reviewer: pytest + coverage → executed lines
+- Source Code Reviewer: Pylint JSON → line weights
+- AST Node: compact AST summary (functions/classes/imports)
+- SBFL Node: heuristic suspiciousness from coverage + lint
+- LLM Reviewer: uses bug report to score candidate lines
+- Ranker: weighted merge → ranked lines with reasons
 
-### Advanced Capabilities
-- **Parallel Agent Execution**: Efficient workflow orchestration
-- **Inter-Agent Communication**: Real-time message passing between agents
-- **Historical Pattern Learning**: Leverages past bug patterns for better detection
-- **Multiple SBFL Algorithms**: Tarantula, Ochiai, Jaccard, and more
-- **Comprehensive Static Analysis**: Security, type checking, and code quality
-- **AI-Powered Analysis**: Integration with Google Gemini for intelligent bug detection
+### Capabilities
+- Combines orthogonal signals → fewer false positives
+- Uses `BUGREPORT.md` automatically if present
+- LLM (Gemini) optional: disabled if `GEMINI_API_KEY` not set
+- Minimal dependencies; works out‑of‑the‑box with pytest+coverage and pylint
 
 ## 📁 Project Structure
 
 ```
 bugloc-mvp/
 ├── app/
-│   ├── agent_base.py              # Base agent class and communication protocol
-│   ├── enhanced_agents.py          # Enhanced agent implementations
-│   ├── sbfl_agent.py              # Spectrum-Based Fault Localization agent
-│   ├── ast_agent.py               # AST analysis agent
-│   ├── coverage_agent.py          # Enhanced coverage analysis agent
-│   ├── knowledge_graph_agent.py   # Knowledge graph agent for historical patterns
-│   ├── ranking_agent.py           # Advanced ranking agent
-│   ├── communication_hub.py       # Inter-agent communication system
-│   ├── enhanced_graph.py          # Enhanced workflow orchestration
-│   ├── main.py                    # Main entry point
-│   ├── agents.py                  # Original agents (legacy)
-│   ├── graph.py                   # Original graph (legacy)
-│   ├── llm.py                     # LLM integration
-│   ├── scoring.py                 # Scoring algorithms
-│   └── utils.py                   # Utility functions
-├── sample_project/                # Sample project for testing
-├── requirements.txt               # Enhanced dependencies
-└── README_ENHANCED.md            # This file
+│   ├── agents.py      # Nodes: test, lint, ast, sbfl, llm, ranker
+│   ├── graph.py       # LangGraph wiring of the nodes
+│   ├── llm.py         # Gemini integration + BUGREPORT.md loading
+│   ├── scoring.py     # Weighted merge of signals
+│   └── utils.py       # Pytest+coverage, pylint JSON, AST & SBFL‑lite helpers
+├── sample_project/
+│   ├── calculator.py  # arithmetic (contains the intentional div-by-zero bug)
+│   ├── string_ops.py
+│   ├── io_utils.py
+│   ├── services.py
+│   ├── test_calculator.py
+│   ├── test_services.py
+│   └── BUGREPORT.md   # bug report used by LLM automatically
+├── requirements.txt
+└── README_ENHANCED.md
 ```
 
 ## 🛠️ Installation
@@ -72,67 +71,32 @@ bugloc-mvp/
 
 ## 🚀 Usage
 
-### Basic Usage
-
+### Quick run on the sample project
 ```bash
-# Run enhanced workflow on a project
-python -m app.main sample_project
-
-# Save results to file
-python -m app.main sample_project -o results.json
-
-# Verbose logging
-python -m app.main sample_project -v
+python -m app.graph
 ```
 
-### Programmatic Usage
-
-```python
-import asyncio
-from app.enhanced_graph import EnhancedWorkflowManager
-from app.enhanced_agents import EnhancedState
-
-async def analyze_project(project_dir: str):
-    # Initialize workflow manager
-    workflow_manager = EnhancedWorkflowManager()
-    
-    # Create initial state
-    initial_state: EnhancedState = {
-        "project_dir": project_dir,
-        "project_name": "my_project",
-        "language": "python"
-    }
-    
-    # Execute workflow
-    result = await workflow_manager.execute_workflow(initial_state)
-    
-    # Access results
-    suspicious_lines = result.get("ranked_suspicious_lines", [])
-    recommendations = result.get("recommendations", [])
-    
-    return result
-
-# Run analysis
-result = asyncio.run(analyze_project("path/to/project"))
+### Programmatic
+```bash
+python - <<'PY'
+from app.graph import build_graph
+app = build_graph()
+result = app.invoke({"project_dir": "sample_project"})
+print("Top 10:")
+for f, ln, sc, why in result["ranked"][:10]:
+    print(f"{sc:6.2f}  {f}:{ln}  <- {', '.join(why)}")
+PY
 ```
 
-## 🔧 Configuration
+### Inputs
+- Required: `project_dir` (path to the codebase)
+- Optional: `BUGREPORT.md` in the project root
+  - `app/llm.py` auto‑loads `BUGREPORT.md` and feeds it to the LLM as a failure summary
 
-### Agent Configuration
-
-Each agent can be configured through the `EnhancedWorkflowManager`:
-
-```python
-# Customize agent behavior
-workflow_manager = EnhancedWorkflowManager()
-
-# Access individual agents
-test_agent = workflow_manager.agents["test_reviewer"]
-sbfl_agent = workflow_manager.agents["sbfl_agent"]
-
-# Configure agent parameters
-sbfl_agent.algorithm = "ochiai"  # or "tarantula", "jaccard"
-```
+## 🔧 Behavior
+- If `GEMINI_API_KEY` is not set, the LLM step is skipped gracefully
+- Without `BUGREPORT.md`, a generic failure summary is used
+- Output is a ranked list: `(file, line, score, reasons)`
 
 ### Communication Configuration
 
@@ -144,167 +108,40 @@ communication_hub = workflow_manager.communication_hub
 communication_hub.subscribe("ranking_agent", ["all_results", "ranking_complete"])
 ```
 
-## 📊 Output Format
-
-The enhanced system provides comprehensive output:
-
-```json
-{
-  "workflow_status": {
-    "total_agents": 7,
-    "completed_agents": 7,
-    "error_agents": 0,
-    "workflow_progress": 1.0
-  },
-  "agent_results": {
-    "test_reviewer": {
-      "status": "completed",
-      "confidence": 0.9,
-      "execution_time": 2.5
-    }
-  },
-  "ranked_suspicious_lines": [
-    ["file.py", 42, 0.85, ["sbfl:0.82", "historical_pattern:division_operation"]]
-  ],
-  "recommendations": [
-    "Priority 1: Check line 42 in calculator.py - high SBFL score (0.850) suggests bug likelihood"
-  ]
-}
-```
+## 📊 Output
+Example top‑N lines printed by the quick run show scores and reasons like `covered_by_failing_tests`, `pylint+N`, `sbfl:x.xx`, `ast:func_entry`, and `llm:...`.
 
 ## 🧪 Testing
-
-Run the enhanced system on the sample project:
-
+Run on the sample project:
 ```bash
-# Test with sample project
-python -m app.main sample_project -v
-
-# Expected output: Should identify the division by zero bug in calculator.py
+python -m coverage run -m pytest -q
+python -m coverage xml
 ```
+Expected: `calculator.py:div` appears near the top in the app’s ranking with reasons including coverage, sbfl, and an LLM reason referencing division by zero.
 
-## 🔍 Agent Details
-
-### Test Reviewer Agent
-- **Purpose**: Comprehensive test execution and failure analysis
-- **Dependencies**: None
-- **Output**: Test results, coverage data, failing tests
-- **Confidence**: 0.9
-
-### Source Code Reviewer Agent
-- **Purpose**: Multi-tool static analysis
-- **Dependencies**: Test Reviewer Agent
-- **Tools**: Pylint, Bandit, MyPy, Flake8
-- **Output**: Static analysis results, combined analysis
-- **Confidence**: 0.85
-
-### SBFL Agent
-- **Purpose**: Spectrum-Based Fault Localization
-- **Dependencies**: Test Reviewer Agent, Source Code Reviewer Agent
-- **Algorithms**: Tarantula, Ochiai, Jaccard
-- **Output**: SBFL scores, suspicious statements
-- **Confidence**: 0.8
-
-### AST Analysis Agent
-- **Purpose**: Abstract syntax tree analysis
-- **Dependencies**: Source Code Reviewer Agent
-- **Analysis**: Complexity metrics, dependency graphs, suspicious patterns
-- **Output**: AST analysis, code complexity, dependency graph
-- **Confidence**: 0.75
-
-### Coverage Analysis Agent
-- **Purpose**: Detailed coverage analysis
-- **Dependencies**: Test Reviewer Agent
-- **Analysis**: Line, branch, and function coverage
-- **Output**: Coverage metrics, uncovered lines
-- **Confidence**: 0.9
-
-### Knowledge Graph Agent
-- **Purpose**: Historical bug pattern recognition
-- **Dependencies**: AST Analysis Agent, SBFL Agent
-- **Analysis**: Historical bugs, similar patterns, bug categorization
-- **Output**: Historical patterns, similar patterns, bug patterns
-- **Confidence**: 0.7
-
-### Ranking Agent
-- **Purpose**: Advanced scoring and ranking
-- **Dependencies**: All other agents
-- **Algorithm**: Multi-signal ranking with weighted scores
-- **Output**: Final rankings, recommendations, confidence scores
-- **Confidence**: 0.95
+## 🔍 Nodes in `app/agents.py`
+- test_reviewer: run tests + coverage, collect executed lines
+- source_code_reviewer: run pylint, compute per‑line weights
+- ast_node: build compact AST summary per file
+- sbfl_node: compute SBFL‑lite suspiciousness per executed line
+- llm_reviewer_node: score candidates using BUGREPORT.md (if available)
+- ranker_node: merge all signals via `app/scoring.py`
 
 ## 🔄 Workflow
-
-```mermaid
-graph TD
-    A[Test Reviewer Agent] --> B[Source Code Reviewer Agent]
-    A --> C[Coverage Analysis Agent]
-    B --> D[SBFL Agent]
-    B --> E[AST Analysis Agent]
-    D --> F[Knowledge Graph Agent]
-    E --> F
-    F --> G[Ranking Agent]
-    C --> G
-    G --> H[Final Results]
-```
+START → test_reviewer → source_code_reviewer → ast → sbfl → llm_reviewer → ranker → END
 
 ## 🚀 Performance
-
-- **Parallel Execution**: Agents run in parallel where possible
-- **Efficient Communication**: Real-time message passing
-- **Scalable Architecture**: Easy to add new agents
-- **Resource Management**: Thread pool for concurrent execution
+- Lightweight; runs on small/medium projects quickly
+- Signal combination reduces false positives
 
 ## 🔧 Extending the System
+- Tune weights in `app/scoring.py`
+- Add more static tools by enriching `utils.run_pylint_json` or adding new linters
 
-### Adding New Agents
-
-```python
-from app.agent_base import AgentBase, AgentResult, AgentStatus
-
-class CustomAgent(AgentBase):
-    def __init__(self):
-        super().__init__("custom_agent", ["dependency_agent"])
-    
-    def get_required_data(self) -> List[str]:
-        return ["required_data_key"]
-    
-    async def execute(self, state: Dict[str, Any]) -> AgentResult:
-        # Custom agent logic
-        return AgentResult(
-            agent_name=self.name,
-            status=AgentStatus.COMPLETED,
-            data={"custom_result": "value"},
-            confidence=0.8,
-            execution_time=1.0
-        )
-```
-
-### Custom Scoring Algorithms
-
-```python
-# Add custom scoring in ranking_agent.py
-def _custom_scoring_algorithm(self, data):
-    # Implement custom scoring logic
-    return custom_score
-```
-
-## 📈 Monitoring and Debugging
-
-### Logging
-- **Workflow Logs**: `bugloc_workflow.log`
-- **Agent Logs**: Individual agent logging
-- **Communication Logs**: Inter-agent message tracking
-
-### Debugging
-```python
-# Enable verbose logging
-logging.getLogger().setLevel(logging.DEBUG)
-
-# Check agent status
-status = workflow_manager.get_workflow_status(state)
-print(f"Workflow progress: {status['workflow_progress']:.2%}")
-```
+## 📈 Debugging tips
+- If tests don’t run, try `python -m coverage run -m pytest -q` then `python -m coverage xml`
+- If pylint is noisy, adjust weights in `app/scoring.py`
+- If LLM is disabled, results still combine coverage + pylint + ast + sbfl
 
 ## 🤝 Contributing
 
@@ -319,12 +156,9 @@ print(f"Workflow progress: {status['workflow_progress']:.2%}")
 This project is licensed under the MIT License - see the LICENSE file for details.
 
 ## 🙏 Acknowledgments
-
-- **LangGraph**: For workflow orchestration
-- **Google Gemini**: For AI-powered analysis
-- **Pylint, Bandit, MyPy**: For static analysis
-- **Coverage.py**: For test coverage analysis
-- **NetworkX**: For graph analysis
+- **LangGraph** for workflow composition
+- **Google Gemini** for optional LLM scoring
+- **Pylint** and **coverage.py** for static + dynamic signals
 
 ## 📞 Support
 
@@ -335,4 +169,4 @@ For questions, issues, or contributions:
 
 ---
 
-**Enhanced BugLoc Multi-Agent System** - Advanced bug localization through intelligent multi-agent collaboration.
+**BugLoc MVP** — Multi‑signal, explainable bug localization.
