@@ -1,6 +1,53 @@
+# Core framework
 langgraph
 langchain
+
+# Testing and coverage
 pytest
 coverage
+pytest-cov
+pytest-xdist
+
+# Static analysis tools
 pylint
+bandit
+mypy
+flake8
+black
+
+# AST analysis
+ast-tools
+tree-sitter
+
+# SBFL algorithms
+numpy
+scipy
+scikit-learn
+
+# Knowledge graph
+neo4j
+networkx
+rdflib
+
+# AI/ML
 google-generativeai
+openai
+anthropic
+
+# Data processing
+pandas
+matplotlib
+seaborn
+
+# Async processing
+asyncio-mqtt
+aiofiles
+
+# Configuration
+pydantic
+python-dotenv
+pyyaml
+
+# Logging and monitoring
+structlog
+prometheus-client

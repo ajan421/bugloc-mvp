@@ -63,6 +63,16 @@ def llm_score_candidates(
 
     scores, reasons = {}, {}
 
+    # If a BUGREPORT.md exists in project_dir, prefer its content as fail_summary
+    bugreport_path = Path(project_dir) / "BUGREPORT.md"
+    if bugreport_path.exists():
+        try:
+            bug_text = bugreport_path.read_text(encoding="utf-8", errors="ignore").strip()
+            if bug_text:
+                fail_summary = bug_text[:4000]
+        except Exception:
+            pass
+
     for fpath, lines in candidates.items():
         if not lines:
             continue

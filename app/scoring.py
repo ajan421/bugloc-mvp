@@ -5,10 +5,18 @@ def combine_scores(
     pylint_scores,    # {file: {line: score}}
     llm_scores=None,  # {file: {line: 0..1}}
     llm_reasons=None, # {file: {line: str}}
+    sbfl_scores=None, # {file: {line: 0..1}}
+    ast_summary=None, # {file: {functions/classes/...}}
     cov_weight=2.0,
     lint_weight=1.0,
-    llm_weight=3.0,   # give LLM a strong say but keep coverage important
+    llm_weight=3.0,
+    sbfl_weight=2.5,
+    ast_weight=0.5,
 ):
+    """
+    Combine multiple signals into a ranked list.
+    Added lightweight SBFL and AST contributions.
+    """
     scores = defaultdict(float)
     reasons = defaultdict(list)
 
@@ -30,6 +38,23 @@ def combine_scores(
             scores[(f, ln)] += llm_weight * float(s)
             msg = (llm_reasons or {}).get(f, {}).get(ln, "llm_flag")
             reasons[(f, ln)].append(f"llm:{msg}")
+
+    # SBFL-like scores
+    for f, line_scores in (sbfl_scores or {}).items():
+        for ln, s in line_scores.items():
+            scores[(f, ln)] += sbfl_weight * float(s)
+            reasons[(f, ln)].append(f"sbfl:{s:.2f}")
+
+    # AST context: gently boost first lines of functions/classes
+    for f, summary in (ast_summary or {}).items():
+        funs = (summary or {}).get("functions", [])
+        clss = (summary or {}).get("classes", [])
+        for item in funs + clss:
+            ln = int(item.get("line", 0) or 0)
+            if ln:
+                scores[(f, ln)] += ast_weight
+                tag = "func" if item in funs else "class"
+                reasons[(f, ln)].append(f"ast:{tag}_entry")
 
     ranked = sorted(
         [(f, ln, sc, reasons[(f, ln)]) for (f, ln), sc in scores.items()],
